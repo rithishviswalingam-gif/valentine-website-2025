@@ -206,6 +206,11 @@ function UploadAndPay() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [uploadResult, setUploadResult] = useState<{
+    sessionId: string;
+    stripeLink: string | null;
+    isDemo: boolean;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = useCallback((f: File | null) => {
@@ -287,22 +292,19 @@ function UploadAndPay() {
           },
         });
 
-        // Redirect to Stripe payment link
+        const sessionId = result.sessionId;
         const stripeLink =
           import.meta.env.VITE_STRIPE_PAYMENT_LINK ||
           "https://buy.stripe.com/PLACEHOLDER";
+        const isDemo = stripeLink === "https://buy.stripe.com/PLACEHOLDER";
 
-        const successUrl = `${window.location.origin}/process?session=${result.sessionId}`;
-        const checkoutUrl = stripeLink.includes("?")
-          ? `${stripeLink}&prefilled_custom_fields[0]=${encodeURIComponent(successUrl)}`
-          : `${stripeLink}?prefilled_custom_fields[0]=${encodeURIComponent(successUrl)}`;
-
-        // In demo mode (no Stripe link), go directly to processing
-        if (stripeLink === "https://buy.stripe.com/PLACEHOLDER") {
-          window.location.href = successUrl;
-        } else {
-          window.location.href = checkoutUrl;
-        }
+        // Show post-upload UI: payment link + resume access
+        setUploadResult({
+          sessionId,
+          stripeLink: isDemo ? null : stripeLink,
+          isDemo,
+        });
+        setIsSubmitting(false);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Upload failed. Please try again.",
@@ -332,117 +334,163 @@ function UploadAndPay() {
               $29 CAD. One-time. No account needed.
             </p>
 
-            <form onSubmit={handleSubmit}>
-              {/* Resume dropzone */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                onChange={handleFileInputChange}
-                className="hidden"
-              />
-              <div
-                className={`mt-8 cursor-pointer rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
-                  isDragOver
-                    ? "border-accent bg-accent-light/30"
-                    : file
-                      ? "border-accent bg-accent-light/20"
-                      : "border-slate-300 hover:border-accent"
-                }`}
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onClick={() => fileInputRef.current?.click()}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-              >
-                {file ? (
-                  <div>
-                    <DocumentTextIcon className="mx-auto h-10 w-10 text-accent" />
-                    <p className="mt-3 font-medium text-navy">{file.name}</p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      {(file.size / 1024 / 1024).toFixed(1)} MB — ready to
-                      upload
-                    </p>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeFile();
-                      }}
-                      className="mt-3 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-red-500 transition-colors"
-                    >
-                      <XCircleIcon className="h-4 w-4" />
-                      Remove
-                    </button>
-                  </div>
-                ) : (
-                  <div>
-                    <ArrowUpTrayIcon className="mx-auto h-10 w-10 text-accent" />
-                    <p className="mt-3 font-medium text-navy">
-                      Click to upload or drag and drop
-                    </p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      PDF or DOCX, up to 10 MB
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Job description textarea */}
-              <div className="mt-6">
-                <label
-                  htmlFor="job-desc"
-                  className="block text-sm font-medium text-slate-700"
-                >
-                  Job description
-                </label>
-                <textarea
-                  id="job-desc"
-                  rows={6}
-                  placeholder="Paste the job description here..."
-                  value={jobDescription}
-                  onChange={(e) => {
-                    setJobDescription(e.target.value);
-                    setError(null);
-                  }}
-                  className="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 placeholder-slate-400 shadow-sm transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+            {!uploadResult ? (
+              <form onSubmit={handleSubmit}>
+                {/* Resume dropzone */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={handleFileInputChange}
+                  className="hidden"
                 />
-              </div>
-
-              {/* Error message */}
-              {error && (
-                <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  <ExclamationTriangleIcon className="h-5 w-5 flex-shrink-0" />
-                  {error}
+                <div
+                  className={`mt-8 cursor-pointer rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
+                    isDragOver
+                      ? "border-accent bg-accent-light/30"
+                      : file
+                        ? "border-accent bg-accent-light/20"
+                        : "border-slate-300 hover:border-accent"
+                  }`}
+                  onDrop={handleDrop}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onClick={() => fileInputRef.current?.click()}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                >
+                  {file ? (
+                    <div>
+                      <DocumentTextIcon className="mx-auto h-10 w-10 text-accent" />
+                      <p className="mt-3 font-medium text-navy">{file.name}</p>
+                      <p className="mt-1 text-sm text-slate-400">
+                        {(file.size / 1024 / 1024).toFixed(1)} MB — ready to
+                        upload
+                      </p>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeFile();
+                        }}
+                        className="mt-3 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-red-500 transition-colors"
+                      >
+                        <XCircleIcon className="h-4 w-4" />
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <ArrowUpTrayIcon className="mx-auto h-10 w-10 text-accent" />
+                      <p className="mt-3 font-medium text-navy">
+                        Click to upload or drag and drop
+                      </p>
+                      <p className="mt-1 text-sm text-slate-400">
+                        PDF or DOCX, up to 10 MB
+                      </p>
+                    </div>
+                  )}
                 </div>
-              )}
 
-              {/* CTA */}
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-8 py-3.5 text-base font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-hover hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isSubmitting ? (
-                  <>
-                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                    Uploading…
-                  </>
-                ) : (
-                  <>
-                    Pay $29 CAD &amp; Optimize
-                    <ArrowRightIcon className="h-5 w-5" />
-                  </>
+                {/* Job description textarea */}
+                <div className="mt-6">
+                  <label
+                    htmlFor="job-desc"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Job description
+                  </label>
+                  <textarea
+                    id="job-desc"
+                    rows={6}
+                    placeholder="Paste the job description here..."
+                    value={jobDescription}
+                    onChange={(e) => {
+                      setJobDescription(e.target.value);
+                      setError(null);
+                    }}
+                    className="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 placeholder-slate-400 shadow-sm transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+                  />
+                </div>
+
+                {/* Error message */}
+                {error && (
+                  <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                    <ExclamationTriangleIcon className="h-5 w-5 flex-shrink-0" />
+                    {error}
+                  </div>
                 )}
-              </button>
-            </form>
+
+                {/* CTA */}
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-8 py-3.5 text-base font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-hover hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                      Uploading…
+                    </>
+                  ) : (
+                    <>
+                      Upload &amp; Continue
+                      <ArrowRightIcon className="h-5 w-5" />
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              /* Post-upload success state */
+              <div className="mt-8 rounded-xl border-2 border-accent bg-accent-light/10 p-8 text-center">
+                <CheckCircleIcon className="mx-auto h-12 w-12 text-accent" />
+                <h3 className="mt-4 text-xl font-semibold text-navy">
+                  Resume uploaded!
+                </h3>
+                <p className="mt-2 text-slate-600">
+                  Your resume is ready to be optimized.
+                  <br />
+                  <span className="text-xs text-slate-400">
+                    Session ID: {uploadResult.sessionId.slice(0, 8)}…
+                  </span>
+                </p>
+                {uploadResult.stripeLink && (
+                  <a
+                    href={uploadResult.stripeLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-8 py-3.5 text-base font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-hover hover:shadow-md"
+                  >
+                    <LockClosedIcon className="h-5 w-5" />
+                    Step 1: Pay $29 CAD via Stripe
+                  </a>
+                )}
+                <a
+                  href={`/process?session=${uploadResult.sessionId}`}
+                  className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border-2 px-8 py-3.5 text-base font-semibold transition-all duration-150 ${
+                    uploadResult.isDemo
+                      ? "border-accent bg-accent text-white hover:bg-accent-hover"
+                      : "border-slate-300 text-slate-600 hover:border-accent hover:text-accent"
+                  }`}
+                >
+                  <SparklesIcon className="h-5 w-5" />
+                  {uploadResult.isDemo
+                    ? "Get my optimized resume →"
+                    : "Step 2: Get my optimized resume →"}
+                </a>
+                <p className="mt-4 text-xs text-slate-400">
+                  {uploadResult.stripeLink
+                    ? "Pay first, then click Step 2 to receive your tailored resume."
+                    : "Click above to generate your optimized resume now."}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Right — Order summary card */}

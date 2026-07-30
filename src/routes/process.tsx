@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   SparklesIcon,
   DocumentTextIcon,
@@ -7,78 +7,161 @@ import {
   ExclamationTriangleIcon,
   CheckCircleIcon,
   ArrowPathIcon,
+  ClockIcon,
 } from "@heroicons/react/24/outline";
-import { processResume, getPdfBase64, markSessionPaid } from "../lib/serverFns";
+import {
+  processResume,
+  getPdfBase64,
+  markSessionPaid,
+  getSessionStatus,
+} from "../lib/serverFns";
 
 export const Route = createFileRoute("/process")({
   component: ProcessPage,
   validateSearch: (search: Record<string, unknown>) => {
     return {
       session: (search.session as string) || "",
-      paid: (search.paid as string) || "",
     };
   },
 });
 
 type ProcessingState =
   | { phase: "loading" }
-  | { phase: "payment_required"; sessionId: string }
+  | { phase: "waiting_payment"; sessionId: string }
   | { phase: "optimizing" }
-  | { phase: "complete"; optimizedText: string; pdfReady: boolean; sessionId: string; fileName: string }
+  | {
+      phase: "complete";
+      optimizedText: string;
+      pdfReady: boolean;
+      sessionId: string;
+      fileName: string;
+    }
   | { phase: "error"; message: string };
 
 const MAX_POLL_RETRIES = 30;
+const PAYMENT_POLL_INTERVAL = 4000; // 4 seconds
+const PROCESSING_POLL_INTERVAL = 2000; // 2 seconds
 
 function ProcessPage() {
-  const { session, paid } = Route.useSearch();
+  const { session } = Route.useSearch();
   const [state, setState] = useState<ProcessingState>({
     phase: "loading",
   });
+  const paymentPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hasStartedRef = useRef(false);
 
-  const startProcessing = useCallback(async (sessionId: string, currentRetries: number) => {
-    if (!sessionId) {
-      setState({
-        phase: "error",
-        message: "No session ID provided. Please start from the upload page.",
-      });
-      return;
-    }
+  const startProcessing = useCallback(
+    async (sessionId: string, currentRetries: number) => {
+      setState({ phase: "optimizing" });
 
-    setState({ phase: "optimizing" });
+      try {
+        const result = await processResume({ data: { sessionId } });
 
-    try {
-      const result = await processResume({ data: { sessionId } });
-
-      if (result.status === "completed" && result.optimizedText) {
-        setState({
-          phase: "complete",
-          optimizedText: result.optimizedText,
-          pdfReady: result.pdfReady ?? false,
-          sessionId,
-          fileName: result.originalFileName,
-        });
-      } else if (result.status === "processing") {
-        if (currentRetries >= MAX_POLL_RETRIES) {
+        if (result.status === "completed" && result.optimizedText) {
+          setState({
+            phase: "complete",
+            optimizedText: result.optimizedText,
+            pdfReady: result.pdfReady ?? false,
+            sessionId,
+            fileName: result.originalFileName,
+          });
+        } else if (result.status === "processing") {
+          if (currentRetries >= MAX_POLL_RETRIES) {
+            setState({
+              phase: "error",
+              message:
+                "Processing is taking longer than expected. Please try again or contact support.",
+            });
+            return;
+          }
+          setTimeout(
+            () => startProcessing(sessionId, currentRetries + 1),
+            PROCESSING_POLL_INTERVAL,
+          );
+        } else if (result.status === "uploaded" || result.status === "error") {
+          // Payment not confirmed or an error occurred
+          if (result.status === "error") {
+            setState({
+              phase: "error",
+              message: result.errorMessage || "Processing failed.",
+            });
+          } else {
+            // Still uploaded — go back to waiting for payment
+            setState({
+              phase: "waiting_payment",
+              sessionId,
+            });
+          }
+        } else {
           setState({
             phase: "error",
-            message: "Processing is taking longer than expected. Please try again or contact support.",
+            message: "Unexpected response from server.",
           });
-          return;
         }
-        // Poll after a delay with incremented retry count
-        setTimeout(() => startProcessing(sessionId, currentRetries + 1), 2000);
-      } else {
-        setState({
-          phase: "error",
-          message: "Unexpected response from server.",
-        });
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "An unexpected error occurred.";
+        setState({ phase: "error", message });
       }
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "An unexpected error occurred.";
-      setState({ phase: "error", message });
-    }
-  }, []);
+    },
+    [],
+  );
+
+  // Poll for payment: check session status periodically
+  const pollForPayment = useCallback(
+    (sessionId: string) => {
+      if (paymentPollRef.current) {
+        clearInterval(paymentPollRef.current);
+      }
+
+      paymentPollRef.current = setInterval(async () => {
+        try {
+          const status = await getSessionStatus({ data: { sessionId } });
+
+          if (!status.found) {
+            setState({
+              phase: "error",
+              message: "Session not found. It may have expired.",
+            });
+            if (paymentPollRef.current)
+              clearInterval(paymentPollRef.current);
+            return;
+          }
+
+          if (status.status === "paid" || status.status === "completed") {
+            // Payment confirmed — start processing
+            if (paymentPollRef.current)
+              clearInterval(paymentPollRef.current);
+            if (!hasStartedRef.current) {
+              hasStartedRef.current = true;
+              startProcessing(sessionId, 0);
+            }
+          } else if (status.status === "processing") {
+            // Already processing
+            if (paymentPollRef.current)
+              clearInterval(paymentPollRef.current);
+            if (!hasStartedRef.current) {
+              hasStartedRef.current = true;
+              startProcessing(sessionId, 0);
+            }
+          } else if (status.status === "error") {
+            setState({
+              phase: "error",
+              message: status.errorMessage || "An error occurred.",
+            });
+            if (paymentPollRef.current)
+              clearInterval(paymentPollRef.current);
+          }
+          // For "uploaded" status, keep polling
+        } catch {
+          // Polling error — silently retry on next interval
+        }
+      }, PAYMENT_POLL_INTERVAL);
+    },
+    [startProcessing],
+  );
 
   useEffect(() => {
     if (!session) {
@@ -89,20 +172,74 @@ function ProcessPage() {
       return;
     }
 
-    if (paid !== "true") {
-      setState({ phase: "payment_required", sessionId: session });
-      return;
-    }
+    if (hasStartedRef.current) return;
 
-    // Mark session as paid, then start processing
-    markSessionPaid({ data: { sessionId: session } })
-      .then(() => startProcessing(session, 0))
-      .catch((error) => {
+    // Check current session status from server
+    const checkStatus = async () => {
+      try {
+        const status = await getSessionStatus({ data: { sessionId: session } });
+
+        if (!status.found) {
+          setState({
+            phase: "error",
+            message:
+              "Session not found. It may have expired (sessions expire after 24 hours).",
+          });
+          return;
+        }
+
+        switch (status.status) {
+          case "paid":
+            hasStartedRef.current = true;
+            startProcessing(session, 0);
+            break;
+          case "completed":
+            // Shouldn't normally happen (completed means already processed),
+            // but just in case, start processing which will detect this
+            hasStartedRef.current = true;
+            startProcessing(session, 0);
+            break;
+          case "processing":
+            hasStartedRef.current = true;
+            startProcessing(session, 0);
+            break;
+          case "uploaded":
+            // Payment hasn't been confirmed yet — start polling
+            setState({
+              phase: "waiting_payment",
+              sessionId: session,
+            });
+            pollForPayment(session);
+            break;
+          case "error":
+            setState({
+              phase: "error",
+              message: status.errorMessage || "An error occurred.",
+            });
+            break;
+          default:
+            setState({
+              phase: "error",
+              message: "Unknown session status.",
+            });
+        }
+      } catch (error) {
         const message =
-          error instanceof Error ? error.message : "An unexpected error occurred.";
+          error instanceof Error
+            ? error.message
+            : "Failed to check session status.";
         setState({ phase: "error", message });
-      });
-  }, [session, paid, startProcessing]);
+      }
+    };
+
+    checkStatus();
+
+    return () => {
+      if (paymentPollRef.current) {
+        clearInterval(paymentPollRef.current);
+      }
+    };
+  }, [session, startProcessing, pollForPayment]);
 
   return (
     <main className="min-h-screen bg-white">
@@ -117,8 +254,8 @@ function ProcessPage() {
 
       <div className="mx-auto max-w-3xl px-6 py-12">
         {state.phase === "loading" && <LoadingState />}
-        {state.phase === "payment_required" && (
-          <PaymentRequiredState sessionId={state.sessionId} />
+        {state.phase === "waiting_payment" && (
+          <WaitingPaymentState sessionId={state.sessionId} />
         )}
         {state.phase === "optimizing" && <OptimizingState />}
         {state.phase === "complete" && (
@@ -142,34 +279,70 @@ function LoadingState() {
   return (
     <div className="flex flex-col items-center justify-center py-20">
       <div className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-accent" />
-      <p className="mt-6 text-lg font-medium text-navy">Preparing...</p>
+      <p className="mt-6 text-lg font-medium text-navy">
+        Checking session status…
+      </p>
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Payment required state                                             */
+/*  Waiting for payment state                                          */
 /* ------------------------------------------------------------------ */
-function PaymentRequiredState({ sessionId }: { sessionId: string }) {
+function WaitingPaymentState({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex flex-col items-center py-16">
       <div className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
-        <ExclamationTriangleIcon className="h-8 w-8 text-amber-600" />
+        <ClockIcon className="h-8 w-8 text-amber-600" />
       </div>
       <h1 className="mt-6 text-2xl font-semibold text-navy">
-        Payment required
+        Awaiting payment confirmation
       </h1>
       <p className="mt-3 max-w-md text-center text-slate-600">
-        Please complete your purchase to receive your optimized resume.
+        We haven't received confirmation of your payment yet. If you just paid,
+        it may take a moment to process — this page will update automatically.
       </p>
-      <div className="mt-8 flex gap-3">
-        <a
-          href="/"
-          className="inline-flex items-center gap-2 rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-accent-hover"
-        >
-          <ArrowPathIcon className="h-5 w-5" />
-          Return to upload
-        </a>
+
+      {/* Polling indicator */}
+      <div className="mt-8 flex items-center gap-2 text-sm text-slate-400">
+        <div className="h-3 w-3 animate-pulse rounded-full bg-accent" />
+        Checking for payment confirmation…
+      </div>
+
+      <div className="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-6 text-left">
+        <h3 className="font-semibold text-navy">Haven't paid yet?</h3>
+        <p className="mt-2 text-sm text-slate-600">
+          Complete your $29 CAD payment via Stripe to receive your tailored
+          resume. Once paid, return to this page.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              const stripeLink =
+                (
+                  window as unknown as {
+                    __STRIPE_LINK__?: string;
+                  }
+                ).__STRIPE_LINK__ ||
+                "https://buy.stripe.com/3cI6oJeGOgpI2rb102dZ600";
+              window.open(stripeLink, "_blank");
+            }}
+            className="inline-flex items-center gap-2 rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-accent-hover"
+          >
+            Pay $29 CAD via Stripe
+          </button>
+          <a
+            href="/"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-6 py-3 text-sm font-semibold text-navy transition-all hover:bg-slate-50"
+          >
+            <ArrowPathIcon className="h-5 w-5" />
+            Try a different resume
+          </a>
+        </div>
+        <p className="mt-3 text-xs text-slate-400">
+          Session: {sessionId.slice(0, 8)}… (refreshes automatically)
+        </p>
       </div>
     </div>
   );
@@ -194,7 +367,7 @@ function OptimizingState() {
       </h1>
       <p className="mt-3 max-w-md text-center text-slate-600">
         Our AI is analyzing the job description and tailoring your resume to
-        match. This may take a few minutes.
+        match. This typically takes under a minute.
       </p>
 
       {/* Progress bar */}
@@ -275,6 +448,7 @@ function CompleteState({
       setIsDownloading(false);
     }
   }, [pdfReady, isDownloading, sessionId]);
+
   return (
     <div>
       {/* Success header */}
@@ -343,7 +517,9 @@ function CompleteState({
       <div className="mt-8 rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center gap-2 border-b border-slate-100 px-6 py-4">
           <DocumentTextIcon className="h-5 w-5 text-accent" />
-          <h2 className="font-semibold text-navy">Optimized Resume Preview</h2>
+          <h2 className="font-semibold text-navy">
+            Optimized Resume Preview
+          </h2>
         </div>
         <div className="p-6">
           <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-700">
