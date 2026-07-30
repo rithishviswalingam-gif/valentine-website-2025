@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   SparklesIcon,
   DocumentTextIcon,
@@ -8,30 +8,34 @@ import {
   CheckCircleIcon,
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
-import { processResume, getPdfBase64 } from "../lib/serverFns";
+import { processResume, getPdfBase64, markSessionPaid } from "../lib/serverFns";
 
 export const Route = createFileRoute("/process")({
   component: ProcessPage,
   validateSearch: (search: Record<string, unknown>) => {
     return {
       session: (search.session as string) || "",
+      paid: (search.paid as string) || "",
     };
   },
 });
 
 type ProcessingState =
   | { phase: "loading" }
+  | { phase: "payment_required"; sessionId: string }
   | { phase: "optimizing" }
   | { phase: "complete"; optimizedText: string; pdfReady: boolean; sessionId: string; fileName: string }
   | { phase: "error"; message: string };
 
+const MAX_POLL_RETRIES = 30;
+
 function ProcessPage() {
-  const { session } = Route.useSearch();
+  const { session, paid } = Route.useSearch();
   const [state, setState] = useState<ProcessingState>({
     phase: "loading",
   });
 
-  const startProcessing = useCallback(async (sessionId: string) => {
+  const startProcessing = useCallback(async (sessionId: string, currentRetries: number) => {
     if (!sessionId) {
       setState({
         phase: "error",
@@ -54,8 +58,15 @@ function ProcessPage() {
           fileName: result.originalFileName,
         });
       } else if (result.status === "processing") {
-        // Poll after a delay
-        setTimeout(() => startProcessing(sessionId), 2000);
+        if (currentRetries >= MAX_POLL_RETRIES) {
+          setState({
+            phase: "error",
+            message: "Processing is taking longer than expected. Please try again or contact support.",
+          });
+          return;
+        }
+        // Poll after a delay with incremented retry count
+        setTimeout(() => startProcessing(sessionId, currentRetries + 1), 2000);
       } else {
         setState({
           phase: "error",
@@ -70,15 +81,28 @@ function ProcessPage() {
   }, []);
 
   useEffect(() => {
-    if (session) {
-      startProcessing(session);
-    } else {
+    if (!session) {
       setState({
         phase: "error",
         message: "No session ID provided. Please start from the upload page.",
       });
+      return;
     }
-  }, [session, startProcessing]);
+
+    if (paid !== "true") {
+      setState({ phase: "payment_required", sessionId: session });
+      return;
+    }
+
+    // Mark session as paid, then start processing
+    markSessionPaid({ data: { sessionId: session } })
+      .then(() => startProcessing(session, 0))
+      .catch((error) => {
+        const message =
+          error instanceof Error ? error.message : "An unexpected error occurred.";
+        setState({ phase: "error", message });
+      });
+  }, [session, paid, startProcessing]);
 
   return (
     <main className="min-h-screen bg-white">
@@ -93,6 +117,9 @@ function ProcessPage() {
 
       <div className="mx-auto max-w-3xl px-6 py-12">
         {state.phase === "loading" && <LoadingState />}
+        {state.phase === "payment_required" && (
+          <PaymentRequiredState sessionId={state.sessionId} />
+        )}
         {state.phase === "optimizing" && <OptimizingState />}
         {state.phase === "complete" && (
           <CompleteState
@@ -116,6 +143,34 @@ function LoadingState() {
     <div className="flex flex-col items-center justify-center py-20">
       <div className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-accent" />
       <p className="mt-6 text-lg font-medium text-navy">Preparing...</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Payment required state                                             */
+/* ------------------------------------------------------------------ */
+function PaymentRequiredState({ sessionId }: { sessionId: string }) {
+  return (
+    <div className="flex flex-col items-center py-16">
+      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
+        <ExclamationTriangleIcon className="h-8 w-8 text-amber-600" />
+      </div>
+      <h1 className="mt-6 text-2xl font-semibold text-navy">
+        Payment required
+      </h1>
+      <p className="mt-3 max-w-md text-center text-slate-600">
+        Please complete your purchase to receive your optimized resume.
+      </p>
+      <div className="mt-8 flex gap-3">
+        <a
+          href="/"
+          className="inline-flex items-center gap-2 rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-accent-hover"
+        >
+          <ArrowPathIcon className="h-5 w-5" />
+          Return to upload
+        </a>
+      </div>
     </div>
   );
 }
@@ -185,10 +240,12 @@ function CompleteState({
   fileName: string;
 }) {
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const handleDownload = useCallback(async () => {
     if (!pdfReady || isDownloading) return;
     setIsDownloading(true);
+    setDownloadError(null);
     try {
       const result = await getPdfBase64({ data: { sessionId } });
       // Convert base64 to blob and trigger download
@@ -209,6 +266,11 @@ function CompleteState({
       URL.revokeObjectURL(url);
     } catch (err) {
       console.error("PDF download failed:", err);
+      setDownloadError(
+        err instanceof Error
+          ? err.message
+          : "Download failed. Please try again.",
+      );
     } finally {
       setIsDownloading(false);
     }
@@ -259,6 +321,23 @@ function CompleteState({
           Optimize another resume
         </a>
       </div>
+
+      {/* Download error */}
+      {downloadError && (
+        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4">
+          <p className="flex items-center gap-2 text-sm text-red-700">
+            <ExclamationTriangleIcon className="h-5 w-5 flex-shrink-0" />
+            {downloadError}
+          </p>
+          <button
+            type="button"
+            onClick={handleDownload}
+            className="mt-2 text-sm font-medium text-red-700 underline hover:text-red-800"
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* Resume preview card */}
       <div className="mt-8 rounded-2xl border border-slate-200 bg-white shadow-sm">
