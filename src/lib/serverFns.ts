@@ -97,7 +97,24 @@ export const uploadResume = createServerFn().handler(
 );
 
 /**
+ * Mark a session as paid (called after Stripe redirect).
+ */
+export const markSessionPaid = createServerFn().handler(
+  async ({ data }: { data: { sessionId: string } }) => {
+    const session = getSession(data.sessionId);
+    if (!session) {
+      throw new Error("Session not found.");
+    }
+    if (session.status === "uploaded") {
+      updateSession(data.sessionId, { status: "paid" });
+    }
+    return { success: true };
+  },
+);
+
+/**
  * Process a paid session: extract text, optimize with AI, generate PDF.
+ * Refuses to process sessions that haven't been marked as paid.
  */
 export const processResume = createServerFn().handler(
   async ({ data }: { data: { sessionId: string } }) => {
@@ -111,6 +128,13 @@ export const processResume = createServerFn().handler(
     if (!session) {
       throw new Error(
         "Session not found. It may have expired or the link is invalid.",
+      );
+    }
+
+    // BLOCKER FIX: require payment before processing
+    if (session.status === "uploaded") {
+      throw new Error(
+        "Payment required — please complete your purchase to receive your optimized resume.",
       );
     }
 
