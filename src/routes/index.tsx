@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   ArrowUpTrayIcon,
   BriefcaseIcon,
@@ -12,7 +12,10 @@ import {
   DocumentTextIcon,
   ArrowRightIcon,
   EnvelopeIcon,
+  ExclamationTriangleIcon,
+  XCircleIcon,
 } from "@heroicons/react/24/outline";
+import { uploadResume } from "../lib/serverFns";
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -195,16 +198,122 @@ function HowItWorks() {
 /*  Section 4 — Upload & Pay                                           */
 /* ------------------------------------------------------------------ */
 function UploadAndPay() {
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [jobDescription, setJobDescription] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    const file = e.dataTransfer.files[0];
-    if (file) setFileName(file.name);
+  const handleFile = useCallback((f: File | null) => {
+    setError(null);
+    if (!f) return;
+    // Validate file type
+    const validTypes = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+    if (!validTypes.includes(f.type)) {
+      setError("Only PDF and DOCX files are accepted.");
+      return;
+    }
+    // Validate file size (10MB)
+    if (f.size > 10 * 1024 * 1024) {
+      setError("File too large. Maximum is 10MB.");
+      return;
+    }
+    setFile(f);
   }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragOver(false);
+      handleFile(e.dataTransfer.files[0] ?? null);
+    },
+    [handleFile],
+  );
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
+    setIsDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback(() => {
+    setIsDragOver(false);
+  }, []);
+
+  const handleFileInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      handleFile(e.target.files?.[0] ?? null);
+    },
+    [handleFile],
+  );
+
+  const handleSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      setError(null);
+
+      if (!file) {
+        setError("Please upload your resume (PDF or DOCX).");
+        return;
+      }
+      if (!jobDescription || jobDescription.trim().length < 20) {
+        setError(
+          "Please paste the job description (minimum 20 characters).",
+        );
+        return;
+      }
+
+      setIsSubmitting(true);
+
+      try {
+        // Read file as base64
+        const arrayBuffer = await file.arrayBuffer();
+        const base64 = btoa(
+          String.fromCharCode(...new Uint8Array(arrayBuffer)),
+        );
+
+        const result = await uploadResume({
+          data: {
+            fileBase64: base64,
+            fileName: file.name,
+            fileType: file.type,
+            jobDescription: jobDescription.trim(),
+          },
+        });
+
+        // Redirect to Stripe payment link
+        const stripeLink =
+          import.meta.env.VITE_STRIPE_PAYMENT_LINK ||
+          "https://buy.stripe.com/PLACEHOLDER";
+
+        const successUrl = `${window.location.origin}/process?session=${result.sessionId}`;
+        const checkoutUrl = stripeLink.includes("?")
+          ? `${stripeLink}&prefilled_custom_fields[0]=${encodeURIComponent(successUrl)}`
+          : `${stripeLink}?prefilled_custom_fields[0]=${encodeURIComponent(successUrl)}`;
+
+        // In demo mode (no Stripe link), go directly to processing
+        if (stripeLink === "https://buy.stripe.com/PLACEHOLDER") {
+          window.location.href = successUrl;
+        } else {
+          window.location.href = checkoutUrl;
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Upload failed. Please try again.",
+        );
+        setIsSubmitting(false);
+      }
+    },
+    [file, jobDescription],
+  );
+
+  const removeFile = useCallback(() => {
+    setFile(null);
+    setError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }, []);
 
   return (
@@ -220,57 +329,117 @@ function UploadAndPay() {
               $29 CAD. One-time. No account needed.
             </p>
 
-            {/* Resume dropzone */}
-            <div
-              className="mt-8 cursor-pointer rounded-xl border-2 border-dashed border-slate-300 p-10 text-center transition-colors hover:border-accent"
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-            >
-              {fileName ? (
-                <div>
-                  <DocumentTextIcon className="mx-auto h-10 w-10 text-accent" />
-                  <p className="mt-3 font-medium text-navy">{fileName}</p>
-                  <p className="mt-1 text-sm text-slate-400">
-                    File selected — ready to upload
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <ArrowUpTrayIcon className="mx-auto h-10 w-10 text-accent" />
-                  <p className="mt-3 font-medium text-navy">
-                    Click to upload or drag and drop
-                  </p>
-                  <p className="mt-1 text-sm text-slate-400">
-                    PDF or DOCX, up to 5 MB
-                  </p>
+            <form onSubmit={handleSubmit}>
+              {/* Resume dropzone */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={handleFileInputChange}
+                className="hidden"
+              />
+              <div
+                className={`mt-8 cursor-pointer rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
+                  isDragOver
+                    ? "border-accent bg-accent-light/30"
+                    : file
+                      ? "border-accent bg-accent-light/20"
+                      : "border-slate-300 hover:border-accent"
+                }`}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onClick={() => fileInputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+              >
+                {file ? (
+                  <div>
+                    <DocumentTextIcon className="mx-auto h-10 w-10 text-accent" />
+                    <p className="mt-3 font-medium text-navy">{file.name}</p>
+                    <p className="mt-1 text-sm text-slate-400">
+                      {(file.size / 1024 / 1024).toFixed(1)} MB — ready to
+                      upload
+                    </p>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFile();
+                      }}
+                      className="mt-3 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-red-500 transition-colors"
+                    >
+                      <XCircleIcon className="h-4 w-4" />
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <ArrowUpTrayIcon className="mx-auto h-10 w-10 text-accent" />
+                    <p className="mt-3 font-medium text-navy">
+                      Click to upload or drag and drop
+                    </p>
+                    <p className="mt-1 text-sm text-slate-400">
+                      PDF or DOCX, up to 10 MB
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Job description textarea */}
+              <div className="mt-6">
+                <label
+                  htmlFor="job-desc"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Job description
+                </label>
+                <textarea
+                  id="job-desc"
+                  rows={6}
+                  placeholder="Paste the job description here..."
+                  value={jobDescription}
+                  onChange={(e) => {
+                    setJobDescription(e.target.value);
+                    setError(null);
+                  }}
+                  className="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 placeholder-slate-400 shadow-sm transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+                />
+              </div>
+
+              {/* Error message */}
+              {error && (
+                <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  <ExclamationTriangleIcon className="h-5 w-5 flex-shrink-0" />
+                  {error}
                 </div>
               )}
-            </div>
 
-            {/* Job description textarea */}
-            <div className="mt-6">
-              <label
-                htmlFor="job-desc"
-                className="block text-sm font-medium text-slate-700"
+              {/* CTA */}
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-8 py-3.5 text-base font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-hover hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Job description
-              </label>
-              <textarea
-                id="job-desc"
-                rows={6}
-                placeholder="Paste the job description here..."
-                className="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 placeholder-slate-400 shadow-sm transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
-              />
-            </div>
-
-            {/* CTA */}
-            <button
-              type="button"
-              className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-8 py-3.5 text-base font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-hover hover:shadow-md"
-            >
-              Pay $29 CAD &amp; Optimize
-              <ArrowRightIcon className="h-5 w-5" />
-            </button>
+                {isSubmitting ? (
+                  <>
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    Uploading…
+                  </>
+                ) : (
+                  <>
+                    Pay $29 CAD &amp; Optimize
+                    <ArrowRightIcon className="h-5 w-5" />
+                  </>
+                )}
+              </button>
+            </form>
           </div>
 
           {/* Right — Order summary card */}

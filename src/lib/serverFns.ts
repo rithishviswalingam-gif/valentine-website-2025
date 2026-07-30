@@ -1,0 +1,214 @@
+import { createServerFn } from "@tanstack/react-start";
+import { randomUUID } from "node:crypto";
+import { writeFileSync, readFileSync, mkdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  createSession,
+  getSession,
+  updateSession,
+  cleanupExpiredSessions,
+  UPLOADS_DIR,
+} from "./sessions.server";
+import { extractResumeText } from "./fileParser.server";
+import { optimizeResume } from "./aiOptimize.server";
+import { generatePdf } from "./pdfGenerator.server";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+const ALLOWED_EXTENSIONS: Record<string, string> = {
+  pdf: "pdf",
+  docx: "docx",
+};
+
+/**
+ * Upload a resume file (base64-encoded) and create a session.
+ */
+export const uploadResume = createServerFn().handler(
+  async ({
+    data,
+  }: {
+    data: {
+      fileBase64: string;
+      fileName: string;
+      fileType: string;
+      jobDescription: string;
+    };
+  }) => {
+    const { fileBase64, fileName, fileType, jobDescription } = data;
+
+    if (!fileBase64 || !fileName) {
+      throw new Error("No resume file provided.");
+    }
+    if (!jobDescription || jobDescription.trim().length < 20) {
+      throw new Error(
+        "Job description is required (minimum 20 characters).",
+      );
+    }
+
+    // Determine extension from filename
+    const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+    const normalized = ALLOWED_EXTENSIONS[ext];
+    if (!normalized) {
+      throw new Error(
+        `Invalid file type: .${ext}. Only PDF and DOCX files are accepted.`,
+      );
+    }
+
+    // Decode and validate size
+    const buffer = Buffer.from(fileBase64, "base64");
+    if (buffer.length > MAX_FILE_SIZE) {
+      throw new Error(
+        `File too large (${(buffer.length / 1024 / 1024).toFixed(1)}MB). Maximum is 10MB.`,
+      );
+    }
+
+    // Generate session ID and save file
+    const sessionId = randomUUID();
+    const safeFileName = `${sessionId}.${normalized}`;
+    const filePath = join(UPLOADS_DIR, safeFileName);
+
+    if (!existsSync(UPLOADS_DIR)) {
+      mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+
+    writeFileSync(filePath, buffer);
+
+    // Create session
+    const session = createSession(
+      sessionId,
+      fileName,
+      fileType,
+      filePath,
+      jobDescription.trim(),
+    );
+
+    // Cleanup expired sessions
+    try {
+      cleanupExpiredSessions();
+    } catch {
+      // Non-critical
+    }
+
+    return {
+      sessionId: session.sessionId,
+      originalFileName: session.originalFileName,
+      status: session.status,
+    };
+  },
+);
+
+/**
+ * Process a paid session: extract text, optimize with AI, generate PDF.
+ */
+export const processResume = createServerFn().handler(
+  async ({ data }: { data: { sessionId: string } }) => {
+    const { sessionId } = data;
+
+    if (!sessionId) {
+      throw new Error("Missing session ID.");
+    }
+
+    const session = getSession(sessionId);
+    if (!session) {
+      throw new Error(
+        "Session not found. It may have expired or the link is invalid.",
+      );
+    }
+
+    if (session.status === "completed") {
+      return {
+        sessionId: session.sessionId,
+        status: session.status,
+        originalFileName: session.originalFileName,
+        optimizedText: session.optimizedText,
+        pdfReady: !!session.pdfPath,
+      };
+    }
+
+    if (session.status === "processing") {
+      return {
+        sessionId: session.sessionId,
+        status: "processing" as const,
+        message: "Your resume is still being optimized...",
+      };
+    }
+
+    updateSession(sessionId, { status: "processing" });
+
+    try {
+      const resumeText = extractResumeText(
+        session.filePath,
+        session.fileType,
+      );
+
+      if (!resumeText || resumeText.trim().length < 20) {
+        throw new Error(
+          "Could not extract text from the uploaded file. The file may be scanned, image-based, or in an unsupported format.",
+        );
+      }
+
+      const optimizedText = await optimizeResume(
+        resumeText,
+        session.jobDescription,
+      );
+
+      const pdfBuffer = generatePdf(optimizedText);
+      const pdfPath = join(UPLOADS_DIR, `${sessionId}.pdf`);
+      writeFileSync(pdfPath, pdfBuffer);
+
+      updateSession(sessionId, {
+        status: "completed",
+        optimizedText,
+        pdfPath,
+      });
+
+      return {
+        sessionId: session.sessionId,
+        status: "completed" as const,
+        originalFileName: session.originalFileName,
+        optimizedText,
+        pdfReady: true,
+      };
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown error";
+      updateSession(sessionId, { status: "error", errorMessage });
+      throw error;
+    }
+  },
+);
+
+/**
+ * Get a PDF as base64 for client-side download.
+ */
+export const getPdfBase64 = createServerFn().handler(
+  async ({ data }: { data: { sessionId: string } }) => {
+    const session = getSession(data.sessionId);
+    if (!session || !session.pdfPath) {
+      throw new Error("PDF not found.");
+    }
+    const buffer = readFileSync(session.pdfPath);
+    return {
+      base64: buffer.toString("base64"),
+      fileName: `resume-optimized-${session.sessionId.slice(0, 8)}.pdf`,
+    };
+  },
+);
+
+/**
+ * Get a session's current status (for polling).
+ */
+export const getSessionStatus = createServerFn().handler(
+  async ({ data }: { data: { sessionId: string } }) => {
+    const session = getSession(data.sessionId);
+    if (!session) {
+      return { found: false as const };
+    }
+    return {
+      found: true as const,
+      sessionId: session.sessionId,
+      status: session.status,
+      errorMessage: session.errorMessage,
+      originalFileName: session.originalFileName,
+    };
+  },
+);
