@@ -5,7 +5,10 @@ import {
   BriefcaseIcon,
   SparklesIcon,
   LockClosedIcon,
-  StarIcon,
+  ShieldCheckIcon,
+  CurrencyDollarIcon,
+  ClockIcon,
+  ArrowPathIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CheckCircleIcon,
@@ -482,57 +485,65 @@ function UploadAndPay() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Section 5 — Testimonials                                           */
+/*  Section 5 — Why ResumePixel                                        */
 /* ------------------------------------------------------------------ */
-const testimonials = [
+const reasons = [
   {
-    quote:
-      "I was getting zero callbacks. After ResumePixel tailored my resume, I got 4 interviews in 2 weeks. Worth every cent.",
-    name: "Sarah K.",
-    role: "Marketing Manager",
+    icon: SparklesIcon,
+    title: "AI that actually reads the job description",
+    description:
+      "Our AI analyzes every requirement, skill, and keyword in the job posting — then restructures your resume to match. Not just keyword stuffing, but intelligent rewriting that hiring managers respond to.",
   },
   {
-    quote:
-      "The ATS optimization is no joke. My resume actually gets seen now. Simple, fast, effective.",
-    name: "James M.",
-    role: "Software Engineer",
+    icon: ShieldCheckIcon,
+    title: "ATS-optimized output",
+    description:
+      "Most large companies use Applicant Tracking Systems that auto-reject resumes before a human sees them. We format your resume to pass these filters while staying readable for real recruiters.",
   },
   {
-    quote:
-      "I was skeptical about AI, but the tailoring was spot-on. It highlighted things I wouldn't have thought to emphasize.",
-    name: "Priya R.",
-    role: "Product Manager",
+    icon: CurrencyDollarIcon,
+    title: "One payment, no subscription",
+    description:
+      "$29 CAD, once. No recurring charges, no auto-renewing subscriptions, no account to manage. Pay for what you need, when you need it.",
+  },
+  {
+    icon: ArrowPathIcon,
+    title: "Your data, processed and deleted",
+    description:
+      "Your resume and job description are processed in memory and deleted within 24 hours. We don't store your documents, share them, or use them to train AI models.",
+  },
+  {
+    icon: ClockIcon,
+    title: "Delivered within minutes",
+    description:
+      "Most resumes are optimized within 5 minutes. Complex or lengthy documents may take longer, but you'll never wait hours.",
+  },
+  {
+    icon: LockClosedIcon,
+    title: "Secure payment via Stripe",
+    description:
+      "Payments are processed securely through Stripe. We never see or store your credit card details.",
   },
 ];
 
-function Testimonials() {
+function WhyResumePixel() {
   return (
     <section className="bg-slate-50 py-20">
       <div className="mx-auto max-w-6xl px-6">
         <h2 className="text-center text-3xl font-semibold tracking-tight text-navy">
-          Trusted by job seekers
+          Why job seekers choose ResumePixel
         </h2>
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {testimonials.map((t) => (
+          {reasons.map((r) => (
             <div
-              key={t.name}
+              key={r.title}
               className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
             >
-              {/* Stars */}
-              <div className="flex gap-0.5">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <StarIcon key={i} className="h-5 w-5 fill-accent text-accent" />
-                ))}
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-light">
+                <r.icon className="h-6 w-6 text-accent" />
               </div>
-              {/* Quote */}
-              <blockquote className="mt-4 text-slate-600 leading-relaxed">
-                &ldquo;{t.quote}&rdquo;
-              </blockquote>
-              {/* Attribution */}
-              <div className="mt-5 border-t border-slate-100 pt-4">
-                <p className="font-semibold text-navy">{t.name}</p>
-                <p className="text-sm text-slate-400">{t.role}</p>
-              </div>
+              <h3 className="mt-5 text-lg font-semibold text-navy">{r.title}</h3>
+              <p className="mt-2 text-slate-600">{r.description}</p>
             </div>
           ))}
         </div>
@@ -766,7 +777,7 @@ function Home() {
       <Hero />
       <HowItWorks />
       <UploadAndPay />
-      <Testimonials />
+      <WhyResumePixel />
       <FAQ />
       <Footer />
       <MobileCtaBar />
