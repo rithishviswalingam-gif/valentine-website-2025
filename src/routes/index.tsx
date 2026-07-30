@@ -1,50 +1,606 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { readFile } from "node:fs/promises";
-
-// Read the (optional) business name at request time so the placeholder can be
-// personalized by writing site.json — no rebuild needed. Resolves relative to the
-// server's working directory (the site root). Falls back to "" if absent/invalid.
-const getBusinessName = createServerFn({ method: "GET" }).handler(async () => {
-  try {
-    const cfg = JSON.parse(await readFile("site.json", "utf8")) as {
-      businessName?: string;
-    };
-    return cfg.businessName?.trim() ?? "";
-  } catch {
-    return "";
-  }
-});
+import { useState, useEffect, useCallback } from "react";
+import {
+  ArrowUpTrayIcon,
+  BriefcaseIcon,
+  SparklesIcon,
+  LockClosedIcon,
+  StarIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CheckCircleIcon,
+  DocumentTextIcon,
+  ArrowRightIcon,
+  EnvelopeIcon,
+} from "@heroicons/react/24/outline";
 
 export const Route = createFileRoute("/")({
-  loader: () => getBusinessName(),
   component: Home,
 });
 
-function Home() {
-  const businessName = Route.useLoaderData();
+/* ------------------------------------------------------------------ */
+/*  Section 1 — Header                                                */
+/* ------------------------------------------------------------------ */
+function Header() {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
-      <span className="rounded-full bg-indigo-100 px-3 py-1 text-sm font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-        Coming soon
-      </span>
-      <h1 className="max-w-2xl text-4xl font-bold tracking-tight sm:text-6xl">
-        {businessName || "Something new is on the way"}
-      </h1>
-      <p className="max-w-md text-lg text-gray-600 dark:text-gray-400">
-        {businessName
-          ? `${businessName} is building something. Check back soon.`
-          : "We're building something. Check back soon."}
-      </p>
-      <footer className="absolute bottom-6 text-sm text-gray-400 dark:text-gray-600">
-        Built with{" "}
-        <a
-          href="https://cto.new"
-          className="underline hover:text-gray-600 dark:hover:text-gray-400"
-        >
-          cto.new
+    <header className="sticky top-0 z-50 h-16 bg-white border-b border-slate-200">
+      <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-6">
+        {/* Logo */}
+        <a href="#" className="flex items-center gap-2">
+          <img src="/logo.png" alt="ResumePixel" className="h-8 w-auto" />
         </a>
-      </footer>
+        {/* CTA */}
+        <a
+          href="#upload"
+          className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+        >
+          Get started
+          <ArrowRightIcon className="h-4 w-4" />
+        </a>
+      </div>
+    </header>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section 2 — Hero                                                   */
+/* ------------------------------------------------------------------ */
+function Hero() {
+  return (
+    <section className="bg-white py-20 sm:py-28">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="mx-auto max-w-3xl text-center">
+          {/* Eyebrow badge */}
+          <span className="inline-block rounded-full bg-accent-light px-4 py-1.5 text-sm font-medium text-accent-hover">
+            AI-Powered Resume Optimization
+          </span>
+
+          {/* Headline */}
+          <h1 className="mt-6 text-4xl font-bold tracking-tight text-navy sm:text-5xl lg:text-6xl">
+            Your resume, perfectly tailored to every job.
+          </h1>
+
+          {/* Subheadline */}
+          <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-600 sm:text-xl">
+            Upload your resume and a job description. Our AI rewrites and
+            optimizes it for that specific role — in under 2 minutes.
+          </p>
+
+          {/* CTA */}
+          <div className="mt-8">
+            <a
+              href="#upload"
+              className="inline-flex items-center gap-2 rounded-lg bg-accent px-8 py-3.5 text-base font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-hover hover:shadow-md"
+            >
+              Try it now — $29 CAD
+              <ArrowRightIcon className="h-5 w-5" />
+            </a>
+          </div>
+
+          {/* Trust line */}
+          <p className="mt-4 flex items-center justify-center gap-2 text-sm text-slate-400">
+            <LockClosedIcon className="h-4 w-4" />
+            One-time payment. No subscription. ATS-optimized output.
+          </p>
+        </div>
+
+        {/* Before/After resume cards */}
+        <div className="mt-16 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-8">
+          {/* Before card */}
+          <div className="w-full max-w-xs rounded-xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
+            <p className="mb-3 text-xs font-medium uppercase tracking-wider text-slate-400">
+              Before
+            </p>
+            <div className="space-y-2.5">
+              <div className="h-2.5 w-full rounded bg-slate-300" />
+              <div className="h-2.5 w-3/4 rounded bg-slate-300" />
+              <div className="h-2.5 w-5/6 rounded bg-slate-300" />
+              <div className="h-2.5 w-2/3 rounded bg-slate-300" />
+              <div className="mt-4 h-2 w-1/3 rounded bg-slate-300" />
+              <div className="h-2 w-full rounded bg-slate-200" />
+              <div className="h-2 w-4/5 rounded bg-slate-200" />
+              <div className="h-2 w-3/4 rounded bg-slate-200" />
+            </div>
+          </div>
+
+          {/* Arrow */}
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-white shadow sm:flex-shrink-0">
+            <ArrowRightIcon className="h-5 w-5" />
+          </div>
+
+          {/* After card */}
+          <div className="w-full max-w-xs rounded-xl border border-accent/30 bg-white p-5 shadow-md">
+            <p className="mb-3 text-xs font-medium uppercase tracking-wider text-accent-hover">
+              After — tailored
+            </p>
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5">
+                <div className="h-2.5 w-1/2 rounded bg-accent/60" />
+                <CheckCircleIcon className="h-3.5 w-3.5 text-accent" />
+              </div>
+              <div className="h-2.5 w-4/5 rounded bg-slate-300" />
+              <div className="flex items-center gap-1.5">
+                <div className="h-2.5 w-2/3 rounded bg-accent/60" />
+                <CheckCircleIcon className="h-3.5 w-3.5 text-accent" />
+              </div>
+              <div className="h-2.5 w-3/4 rounded bg-slate-300" />
+              <div className="mt-4 h-2 w-1/2 rounded bg-accent/60" />
+              <div className="h-2 w-full rounded bg-slate-300" />
+              <div className="flex items-center gap-1.5">
+                <div className="h-2 w-3/4 rounded bg-accent/60" />
+                <CheckCircleIcon className="h-3.5 w-3.5 text-accent" />
+              </div>
+              <div className="h-2 w-4/5 rounded bg-slate-300" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section 3 — How It Works                                           */
+/* ------------------------------------------------------------------ */
+const steps = [
+  {
+    icon: ArrowUpTrayIcon,
+    title: "1. Upload your resume",
+    description:
+      "PDF or DOCX. Your current resume, exactly as it is. We'll take it from here.",
+  },
+  {
+    icon: BriefcaseIcon,
+    title: "2. Paste the job description",
+    description:
+      "Copy and paste the job posting, or drop the URL. We'll analyze what they're looking for.",
+  },
+  {
+    icon: SparklesIcon,
+    title: "3. Receive your tailored resume",
+    description:
+      "Our AI rewrites your resume to highlight relevant experience, match keywords, and pass ATS filters. Delivered in under 2 minutes.",
+  },
+];
+
+function HowItWorks() {
+  return (
+    <section id="how-it-works" className="bg-slate-50 py-20">
+      <div className="mx-auto max-w-6xl px-6">
+        <h2 className="text-center text-3xl font-semibold tracking-tight text-navy">
+          How it works
+        </h2>
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {steps.map((step) => (
+            <div
+              key={step.title}
+              className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-light">
+                <step.icon className="h-6 w-6 text-accent" />
+              </div>
+              <h3 className="mt-5 text-xl font-semibold text-navy">
+                {step.title}
+              </h3>
+              <p className="mt-2 text-slate-600">{step.description}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section 4 — Upload & Pay                                           */
+/* ------------------------------------------------------------------ */
+function UploadAndPay() {
+  const [fileName, setFileName] = useState<string | null>(null);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file) setFileName(file.name);
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+  }, []);
+
+  return (
+    <section id="upload" className="bg-white py-20">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="grid gap-10 lg:grid-cols-5">
+          {/* Left — Upload form */}
+          <div className="lg:col-span-3">
+            <h2 className="text-3xl font-semibold tracking-tight text-navy">
+              Ready to level up your resume?
+            </h2>
+            <p className="mt-2 text-slate-600">
+              $29 CAD. One-time. No account needed.
+            </p>
+
+            {/* Resume dropzone */}
+            <div
+              className="mt-8 cursor-pointer rounded-xl border-2 border-dashed border-slate-300 p-10 text-center transition-colors hover:border-accent"
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+            >
+              {fileName ? (
+                <div>
+                  <DocumentTextIcon className="mx-auto h-10 w-10 text-accent" />
+                  <p className="mt-3 font-medium text-navy">{fileName}</p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    File selected — ready to upload
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <ArrowUpTrayIcon className="mx-auto h-10 w-10 text-accent" />
+                  <p className="mt-3 font-medium text-navy">
+                    Click to upload or drag and drop
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    PDF or DOCX, up to 5 MB
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Job description textarea */}
+            <div className="mt-6">
+              <label
+                htmlFor="job-desc"
+                className="block text-sm font-medium text-slate-700"
+              >
+                Job description
+              </label>
+              <textarea
+                id="job-desc"
+                rows={6}
+                placeholder="Paste the job description here..."
+                className="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 placeholder-slate-400 shadow-sm transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+              />
+            </div>
+
+            {/* CTA */}
+            <button
+              type="button"
+              className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-8 py-3.5 text-base font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-hover hover:shadow-md"
+            >
+              Pay $29 CAD &amp; Optimize
+              <ArrowRightIcon className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* Right — Order summary card */}
+          <div className="lg:col-span-2">
+            <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-8 shadow-md">
+              <h3 className="text-xl font-semibold text-navy">
+                Order summary
+              </h3>
+              <div className="mt-6 flex items-center justify-between border-b border-slate-100 pb-4">
+                <span className="text-slate-600">Resume optimization</span>
+                <span className="font-semibold text-navy">$29 CAD</span>
+              </div>
+              <div className="mt-4 flex items-center justify-between">
+                <span className="text-lg font-semibold text-navy">Total</span>
+                <span className="text-lg font-bold text-navy">$29 CAD</span>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">One-time payment</p>
+
+              {/* Trust signals */}
+              <div className="mt-8 space-y-3 border-t border-slate-100 pt-6">
+                <div className="flex items-center gap-2 text-sm text-slate-500">
+                  <LockClosedIcon className="h-4 w-4 text-accent" />
+                  Secure payment via Stripe
+                </div>
+                <div className="flex items-center gap-2 text-sm text-slate-500">
+                  <CheckCircleIcon className="h-4 w-4 text-accent" />
+                  No account required
+                </div>
+                <div className="flex items-center gap-2 text-sm text-slate-500">
+                  <SparklesIcon className="h-4 w-4 text-accent" />
+                  Instant delivery
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section 5 — Testimonials                                           */
+/* ------------------------------------------------------------------ */
+const testimonials = [
+  {
+    quote:
+      "I was getting zero callbacks. After ResumePixel tailored my resume, I got 4 interviews in 2 weeks. Worth every cent.",
+    name: "Sarah K.",
+    role: "Marketing Manager",
+  },
+  {
+    quote:
+      "The ATS optimization is no joke. My resume actually gets seen now. Simple, fast, effective.",
+    name: "James M.",
+    role: "Software Engineer",
+  },
+  {
+    quote:
+      "I was skeptical about AI, but the tailoring was spot-on. It highlighted things I wouldn't have thought to emphasize.",
+    name: "Priya R.",
+    role: "Product Manager",
+  },
+];
+
+function Testimonials() {
+  return (
+    <section className="bg-slate-50 py-20">
+      <div className="mx-auto max-w-6xl px-6">
+        <h2 className="text-center text-3xl font-semibold tracking-tight text-navy">
+          Trusted by job seekers
+        </h2>
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {testimonials.map((t) => (
+            <div
+              key={t.name}
+              className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
+              {/* Stars */}
+              <div className="flex gap-0.5">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <StarIcon key={i} className="h-5 w-5 fill-accent text-accent" />
+                ))}
+              </div>
+              {/* Quote */}
+              <blockquote className="mt-4 text-slate-600 leading-relaxed">
+                &ldquo;{t.quote}&rdquo;
+              </blockquote>
+              {/* Attribution */}
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                <p className="font-semibold text-navy">{t.name}</p>
+                <p className="text-sm text-slate-400">{t.role}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section 6 — FAQ                                                    */
+/* ------------------------------------------------------------------ */
+const faqs = [
+  {
+    q: "How does the AI tailor my resume?",
+    a: "Our AI analyzes the job description for key skills, requirements, and keywords. It then restructures your resume to highlight matching experience, incorporates relevant keywords naturally, and formats everything for ATS compatibility.",
+  },
+  {
+    q: "Is my data secure?",
+    a: "Yes. Your resume and job description are processed in-memory and deleted immediately after delivery. We don't store your documents or use them to train AI models.",
+  },
+  {
+    q: "What format do I get?",
+    a: "You receive a PDF optimized for both ATS systems and human recruiters. Clean, professional formatting that preserves your content's integrity.",
+  },
+  {
+    q: "How long does it take?",
+    a: "Most resumes are delivered in under 2 minutes. Complex or very long resumes may take up to 5 minutes.",
+  },
+  {
+    q: "What if I'm not satisfied?",
+    a: "If the output doesn't meet your expectations, contact us within 7 days for a full refund. We stand behind our quality.",
+  },
+];
+
+function FaqItem({
+  q,
+  a,
+  isOpen,
+  onToggle,
+}: {
+  q: string;
+  a: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between px-6 py-5 text-left"
+        onClick={onToggle}
+      >
+        <span className="pr-4 text-lg font-semibold text-navy">{q}</span>
+        {isOpen ? (
+          <ChevronUpIcon className="h-5 w-5 flex-shrink-0 text-slate-400" />
+        ) : (
+          <ChevronDownIcon className="h-5 w-5 flex-shrink-0 text-slate-400" />
+        )}
+      </button>
+      {isOpen && (
+        <div className="border-t border-slate-100 px-6 pb-5">
+          <p className="text-slate-600 leading-relaxed">{a}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FAQ() {
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  return (
+    <section id="faq" className="bg-white py-20">
+      <div className="mx-auto max-w-2xl px-6">
+        <h2 className="text-center text-3xl font-semibold tracking-tight text-navy">
+          Frequently asked questions
+        </h2>
+        <div className="mt-10 space-y-3">
+          {faqs.map((faq, i) => (
+            <FaqItem
+              key={faq.q}
+              q={faq.q}
+              a={faq.a}
+              isOpen={openIndex === i}
+              onToggle={() => setOpenIndex(openIndex === i ? null : i)}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section 7 — Footer                                                 */
+/* ------------------------------------------------------------------ */
+function Footer() {
+  return (
+    <footer className="bg-navy py-12 text-white">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Brand */}
+          <div>
+            <a href="#" className="inline-block">
+              <img src="/logo.png" alt="ResumePixel" className="h-7 w-auto brightness-0 invert" />
+            </a>
+            <p className="mt-3 text-sm text-slate-400 leading-relaxed">
+              AI-powered resume tailoring for job seekers.
+            </p>
+          </div>
+
+          {/* Product */}
+          <div>
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+              Product
+            </h4>
+            <ul className="mt-4 space-y-2">
+              <li>
+                <a href="#how-it-works" className="text-sm text-slate-400 transition-colors hover:text-white">
+                  How it works
+                </a>
+              </li>
+              <li>
+                <a href="#upload" className="text-sm text-slate-400 transition-colors hover:text-white">
+                  Pricing
+                </a>
+              </li>
+              <li>
+                <a href="#faq" className="text-sm text-slate-400 transition-colors hover:text-white">
+                  FAQ
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Legal */}
+          <div>
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+              Legal
+            </h4>
+            <ul className="mt-4 space-y-2">
+              <li>
+                <a href="#" className="text-sm text-slate-400 transition-colors hover:text-white">
+                  Privacy Policy
+                </a>
+              </li>
+              <li>
+                <a href="#" className="text-sm text-slate-400 transition-colors hover:text-white">
+                  Terms of Service
+                </a>
+              </li>
+              <li>
+                <a href="#" className="text-sm text-slate-400 transition-colors hover:text-white">
+                  Refund Policy
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Contact */}
+          <div>
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+              Contact
+            </h4>
+            <ul className="mt-4 space-y-2">
+              <li>
+                <a
+                  href="mailto:hello@resumepixel.com"
+                  className="inline-flex items-center gap-1.5 text-sm text-slate-400 transition-colors hover:text-white"
+                >
+                  <EnvelopeIcon className="h-4 w-4" />
+                  hello@resumepixel.com
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Bottom bar */}
+        <div className="mt-12 border-t border-slate-700 pt-6 text-center text-sm text-slate-500">
+          <p>&copy; 2025 ResumePixel. All rights reserved. Built with ❤️ for job seekers.</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section 8 — Mobile sticky CTA bar                                  */
+/* ------------------------------------------------------------------ */
+function MobileCtaBar() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const uploadSection = document.getElementById("upload");
+      if (!uploadSection) return;
+      const rect = uploadSection.getBoundingClientRect();
+      // Show when user has scrolled past the upload section
+      setVisible(rect.bottom < 0);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-50 bg-accent px-4 py-3 sm:hidden">
+      <a
+        href="#upload"
+        className="flex items-center justify-between text-white"
+      >
+        <span className="text-sm font-semibold">Get your tailored resume</span>
+        <span className="inline-flex items-center gap-1 rounded-lg bg-white/20 px-4 py-1.5 text-sm font-semibold">
+          Try now
+          <ArrowRightIcon className="h-4 w-4" />
+        </span>
+      </a>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Home — page composition                                            */
+/* ------------------------------------------------------------------ */
+function Home() {
+  return (
+    <main>
+      <Header />
+      <Hero />
+      <HowItWorks />
+      <UploadAndPay />
+      <Testimonials />
+      <FAQ />
+      <Footer />
+      <MobileCtaBar />
     </main>
   );
 }

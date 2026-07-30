@@ -1,8 +1,22 @@
 @import "tailwindcss";
 
+@theme {
+  --color-navy: #0F1B33;
+  --color-navy-light: #1a2d50;
+  --color-accent: #06D6A0;
+  --color-accent-hover: #05B88C;
+  --color-accent-light: #D1FAE5;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
 @layer base {
   html,
   body {
-    @apply bg-white text-gray-900 antialiased dark:bg-gray-950 dark:text-gray-100;
+    @apply bg-white text-slate-800 antialiased font-sans;
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 }
