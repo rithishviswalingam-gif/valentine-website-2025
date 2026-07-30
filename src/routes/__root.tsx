@@ -20,7 +20,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Upload your resume and a job description. Our AI rewrites and optimizes it for that specific role — ATS-compatible, delivered in under 2 minutes. One-time $29 CAD.",
+          "Upload your resume and a job description. Our AI rewrites and optimizes it for that specific role — ATS-compatible, delivered within minutes. One-time $29 CAD.",
       },
     ],
     links: [

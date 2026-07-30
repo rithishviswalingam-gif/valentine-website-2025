@@ -66,7 +66,7 @@ function Hero() {
           {/* Subheadline */}
           <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-600 sm:text-xl">
             Upload your resume and a job description. Our AI rewrites and
-            optimizes it for that specific role — in under 2 minutes.
+            optimizes it for that specific role — typically within 5 minutes.
           </p>
 
           {/* CTA */}
@@ -162,7 +162,7 @@ const steps = [
     icon: SparklesIcon,
     title: "3. Receive your tailored resume",
     description:
-      "Our AI rewrites your resume to highlight relevant experience, match keywords, and pass ATS filters. Delivered in under 2 minutes.",
+      "Our AI rewrites your resume to highlight relevant experience, match keywords, and pass ATS filters. Delivered within minutes.",
   },
 ];
 
@@ -470,7 +470,7 @@ function UploadAndPay() {
                 </div>
                 <div className="flex items-center gap-2 text-sm text-slate-500">
                   <SparklesIcon className="h-4 w-4 text-accent" />
-                  Instant delivery
+                  Digital delivery
                 </div>
               </div>
             </div>
@@ -559,7 +559,7 @@ const faqs = [
   },
   {
     q: "How long does it take?",
-    a: "Most resumes are delivered in under 2 minutes. Complex or very long resumes may take up to 5 minutes.",
+    a: "Most resumes are delivered within 5 minutes. Complex or very long resumes may take up to 10 minutes.",
   },
   {
     q: "What if I'm not satisfied?",
