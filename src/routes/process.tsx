@@ -9,12 +9,7 @@ import {
   ArrowPathIcon,
   ClockIcon,
 } from "@heroicons/react/24/outline";
-import {
-  processResume,
-  getPdfBase64,
-  markSessionPaid,
-  getSessionStatus,
-} from "../lib/serverFns";
+import { processResume, getPdfBase64, getSessionStatus } from "../lib/serverFns";
 
 export const Route = createFileRoute("/process")({
   component: ProcessPage,
@@ -319,14 +314,9 @@ function WaitingPaymentState({ sessionId }: { sessionId: string }) {
           <button
             type="button"
             onClick={() => {
-              const stripeLink =
-                (
-                  window as unknown as {
-                    __STRIPE_LINK__?: string;
-                  }
-                ).__STRIPE_LINK__ ||
+              const baseStripeLink =
                 "https://buy.stripe.com/3cI6oJeGOgpI2rb102dZ600";
-              window.open(stripeLink, "_blank");
+              window.open(baseStripeLink, "_blank");
             }}
             className="inline-flex items-center gap-2 rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-accent-hover"
           >

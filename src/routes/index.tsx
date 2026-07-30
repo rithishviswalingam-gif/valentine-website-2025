@@ -734,17 +734,17 @@ function Footer() {
             </h4>
             <ul className="mt-4 space-y-2">
               <li>
-                <a href="#" className="text-sm text-slate-400 transition-colors hover:text-white">
+                <a href="/privacy" className="text-sm text-slate-400 transition-colors hover:text-white">
                   Privacy Policy
                 </a>
               </li>
               <li>
-                <a href="#" className="text-sm text-slate-400 transition-colors hover:text-white">
+                <a href="/terms" className="text-sm text-slate-400 transition-colors hover:text-white">
                   Terms of Service
                 </a>
               </li>
               <li>
-                <a href="#" className="text-sm text-slate-400 transition-colors hover:text-white">
+                <a href="/refund" className="text-sm text-slate-400 transition-colors hover:text-white">
                   Refund Policy
                 </a>
               </li>
