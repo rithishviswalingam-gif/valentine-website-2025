@@ -194,7 +194,7 @@ function OptimizingState() {
       </h1>
       <p className="mt-3 max-w-md text-center text-slate-600">
         Our AI is analyzing the job description and tailoring your resume to
-        match. This usually takes under 2 minutes.
+        match. This may take a few minutes.
       </p>
 
       {/* Progress bar */}
