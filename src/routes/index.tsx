@@ -19,6 +19,7 @@ import {
   XCircleIcon,
 } from "@heroicons/react/24/outline";
 import { uploadResume } from "../lib/serverFns";
+import { MAX_JOB_DESCRIPTION_LENGTH } from "../lib/jobDescription";
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -273,6 +274,12 @@ function UploadAndPay() {
         );
         return;
       }
+      if (jobDescription.length > MAX_JOB_DESCRIPTION_LENGTH) {
+        setError(
+          `Job description is too long (${jobDescription.length.toLocaleString()} characters). The maximum supported length is ${MAX_JOB_DESCRIPTION_LENGTH.toLocaleString()} characters. Please shorten your description and try again.`,
+        );
+        return;
+      }
 
       setIsSubmitting(true);
 
@@ -417,6 +424,33 @@ function UploadAndPay() {
                     }}
                     className="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 placeholder-slate-400 shadow-sm transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
                   />
+                  {/* Live character counter */}
+                  <div
+                    className={`mt-1.5 flex items-center justify-between text-xs ${
+                      jobDescription.length > MAX_JOB_DESCRIPTION_LENGTH
+                        ? "text-red-600 font-medium"
+                        : jobDescription.length > MAX_JOB_DESCRIPTION_LENGTH * 0.9
+                          ? "text-amber-600"
+                          : "text-slate-400"
+                    }`}
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    <span>
+                      {jobDescription.length.toLocaleString()} /{" "}
+                      {MAX_JOB_DESCRIPTION_LENGTH.toLocaleString()} characters
+                      {jobDescription.length > MAX_JOB_DESCRIPTION_LENGTH &&
+                        " — over limit"}
+                    </span>
+                    {jobDescription.length > 0 && (
+                      <span>
+                        {Math.round(
+                          (jobDescription.length / MAX_JOB_DESCRIPTION_LENGTH) * 100,
+                        )}
+                        %
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Error message */}
