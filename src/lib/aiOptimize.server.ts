@@ -3,7 +3,12 @@
  *
  * Uses OpenAI API (gpt-4o-mini) when OPENAI_API_KEY is set.
  * Falls back to mock/demo mode when no API key is available.
+ *
+ * For large job descriptions, uses deterministic section extraction
+ * (no AI calls for extraction) to fit within model context limits.
  */
+
+import { prepareJobDescriptionForAI } from "./jobDescription";
 
 const SYSTEM_PROMPT = `You are an expert resume writer and career coach. Your task is to optimize a resume for a specific job description.
 
@@ -21,17 +26,22 @@ Rules:
 7. Return ONLY the optimized resume text. No explanations, no preamble, no "here's your resume".
 8. Keep it to 1-2 pages worth of content (roughly 500-800 words).
 
-Format the output like a professional resume with clear section headers.`;
+If the job description was truncated for length, work with the provided key sections — they contain the most important requirements.`;
 
 function buildUserPrompt(
   resumeText: string,
   jobDescription: string,
+  wasTruncated: boolean,
 ): string {
+  const truncationNote = wasTruncated
+    ? "\n\nNOTE: The job description above has been condensed to its key requirements, qualifications, responsibilities, and skills sections to fit processing limits. Use these to guide your optimization."
+    : "";
+
   return `ORIGINAL RESUME:
 ${resumeText}
 
 JOB DESCRIPTION:
-${jobDescription}
+${jobDescription}${truncationNote}
 
 Please optimize the resume above for this job description. Return only the optimized resume text.`;
 }
@@ -44,8 +54,11 @@ function generateMockResume(
   _resumeText: string,
   jobDescription: string,
 ): string {
+  // Prepare JD for extraction (same as live mode, deterministic)
+  const { text: effectiveJD } = prepareJobDescriptionForAI(jobDescription);
+
   // Extract a job title hint from the job description
-  const titleMatch = jobDescription.match(
+  const titleMatch = effectiveJD.match(
     /(?:senior|lead|principal|staff)?\s*(?:software\s*)?engineer|developer|designer|manager|analyst|scientist/i,
   );
   const roleTitle = titleMatch
@@ -111,13 +124,18 @@ export async function optimizeResume(
 ): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
 
+  // Prepare job description for AI: if it's too large, extract key sections
+  // deterministically (no AI calls for extraction — only for final optimization).
+  const { text: effectiveJD, wasTruncated } =
+    prepareJobDescriptionForAI(jobDescription);
+
   if (!apiKey) {
     console.warn(
       "⚠️  OPENAI_API_KEY not set — using mock/demo mode for resume optimization.",
     );
     // Simulate a delay for realistic UX
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    return generateMockResume(resumeText, jobDescription);
+    return generateMockResume(resumeText, effectiveJD);
   }
 
   try {
@@ -135,7 +153,7 @@ export async function optimizeResume(
             { role: "system", content: SYSTEM_PROMPT },
             {
               role: "user",
-              content: buildUserPrompt(resumeText, jobDescription),
+              content: buildUserPrompt(resumeText, effectiveJD, wasTruncated),
             },
           ],
           max_tokens: 2048,

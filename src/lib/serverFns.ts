@@ -12,6 +12,7 @@ import {
 import { extractResumeText } from "./fileParser.server";
 import { optimizeResume } from "./aiOptimize.server";
 import { generatePdf } from "./pdfGenerator.server";
+import { MAX_JOB_DESCRIPTION_LENGTH, cleanJobDescription } from "./jobDescription";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_EXTENSIONS: Record<string, string> = {
@@ -43,6 +44,14 @@ export const uploadResume = createServerFn().handler(
         "Job description is required (minimum 20 characters).",
       );
     }
+    if (jobDescription.length > MAX_JOB_DESCRIPTION_LENGTH) {
+      throw new Error(
+        `Job description is too long (${jobDescription.length.toLocaleString()} characters). The maximum supported length is ${MAX_JOB_DESCRIPTION_LENGTH.toLocaleString()} characters.`,
+      );
+    }
+
+    // Clean and preserve the job description (normalize line endings, trim edges)
+    const cleanedDescription = cleanJobDescription(jobDescription);
 
     // Determine extension from filename
     const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
@@ -78,7 +87,7 @@ export const uploadResume = createServerFn().handler(
       fileName,
       fileType,
       filePath,
-      jobDescription.trim(),
+      cleanedDescription,
     );
 
     // Cleanup expired sessions
