@@ -61,6 +61,7 @@ function ProcessPage() {
             fileName: result.originalFileName,
           });
         } else if (result.status === "processing") {
+          // This shouldn't happen with the new strict gate, but handle it
           if (currentRetries >= MAX_POLL_RETRIES) {
             setState({
               phase: "error",
@@ -73,20 +74,6 @@ function ProcessPage() {
             () => startProcessing(sessionId, currentRetries + 1),
             PROCESSING_POLL_INTERVAL,
           );
-        } else if (result.status === "uploaded" || result.status === "error") {
-          // Payment not confirmed or an error occurred
-          if (result.status === "error") {
-            setState({
-              phase: "error",
-              message: result.errorMessage || "Processing failed.",
-            });
-          } else {
-            // Still uploaded — go back to waiting for payment
-            setState({
-              phase: "waiting_payment",
-              sessionId,
-            });
-          }
         } else {
           setState({
             phase: "error",
@@ -125,7 +112,7 @@ function ProcessPage() {
             return;
           }
 
-          if (status.status === "paid" || status.status === "completed") {
+          if (status.status === "paid") {
             // Payment confirmed — start processing
             if (paymentPollRef.current)
               clearInterval(paymentPollRef.current);
@@ -133,14 +120,27 @@ function ProcessPage() {
               hasStartedRef.current = true;
               startProcessing(sessionId, 0);
             }
-          } else if (status.status === "processing") {
-            // Already processing
+          } else if (status.status === "completed") {
+            // Already completed — show results directly
             if (paymentPollRef.current)
               clearInterval(paymentPollRef.current);
-            if (!hasStartedRef.current) {
+            if (status.optimizedText) {
+              setState({
+                phase: "complete",
+                optimizedText: status.optimizedText,
+                pdfReady: status.pdfReady ?? false,
+                sessionId,
+                fileName: status.originalFileName ?? "resume",
+              });
+            } else if (!hasStartedRef.current) {
               hasStartedRef.current = true;
               startProcessing(sessionId, 0);
             }
+          } else if (status.status === "processing") {
+            // Still processing — keep polling via getSessionStatus
+            // processResume will reject "processing" status now,
+            // so we poll getSessionStatus instead
+            setState({ phase: "optimizing" });
           } else if (status.status === "error") {
             setState({
               phase: "error",
@@ -189,14 +189,24 @@ function ProcessPage() {
             startProcessing(session, 0);
             break;
           case "completed":
-            // Shouldn't normally happen (completed means already processed),
-            // but just in case, start processing which will detect this
-            hasStartedRef.current = true;
-            startProcessing(session, 0);
+            // Already completed — show results directly
+            if (status.optimizedText) {
+              setState({
+                phase: "complete",
+                optimizedText: status.optimizedText,
+                pdfReady: status.pdfReady ?? false,
+                sessionId: session,
+                fileName: status.originalFileName ?? "resume",
+              });
+            } else {
+              hasStartedRef.current = true;
+              startProcessing(session, 0);
+            }
             break;
           case "processing":
-            hasStartedRef.current = true;
-            startProcessing(session, 0);
+            // Still processing — poll getSessionStatus
+            setState({ phase: "optimizing" });
+            pollForPayment(session);
             break;
           case "uploaded":
             // Payment hasn't been confirmed yet — start polling
