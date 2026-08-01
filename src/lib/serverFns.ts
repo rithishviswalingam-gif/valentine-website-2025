@@ -106,24 +106,15 @@ export const uploadResume = createServerFn().handler(
 );
 
 /**
- * Mark a session as paid (called after Stripe redirect).
- */
-export const markSessionPaid = createServerFn().handler(
-  async ({ data }: { data: { sessionId: string } }) => {
-    const session = getSession(data.sessionId);
-    if (!session) {
-      throw new Error("Session not found.");
-    }
-    if (session.status === "uploaded") {
-      updateSession(data.sessionId, { status: "paid" });
-    }
-    return { success: true };
-  },
-);
-
-/**
  * Process a paid session: extract text, optimize with AI, generate PDF.
- * Refuses to process sessions that haven't been marked as paid.
+ * ONLY allows processing when session.status === "paid". All other
+ * statuses are rejected with clear customer-facing errors.
+ *
+ * IMPORTANT: There is intentionally no markSessionPaid server function.
+ * The "paid" status must come from verified server-side Stripe evidence
+ * (e.g. a webhook handler) — that integration is not yet built.
+ * Until then, sessions can only be marked paid via direct server-side
+ * data access by an authorized operator.
  */
 export const processResume = createServerFn().handler(
   async ({ data }: { data: { sessionId: string } }) => {
@@ -140,31 +131,32 @@ export const processResume = createServerFn().handler(
       );
     }
 
-    // BLOCKER FIX: require payment before processing
+    // Payment gate: only "paid" sessions may be processed
     if (session.status === "uploaded") {
       throw new Error(
         "Payment required — please complete your purchase to receive your optimized resume.",
       );
     }
 
-    if (session.status === "completed") {
-      return {
-        sessionId: session.sessionId,
-        status: session.status,
-        originalFileName: session.originalFileName,
-        optimizedText: session.optimizedText,
-        pdfReady: !!session.pdfPath,
-      };
-    }
-
     if (session.status === "processing") {
-      return {
-        sessionId: session.sessionId,
-        status: "processing" as const,
-        message: "Your resume is still being optimized...",
-      };
+      throw new Error(
+        "Your resume is currently being optimized. Please wait for it to complete.",
+      );
     }
 
+    if (session.status === "completed") {
+      throw new Error(
+        "This resume has already been optimized. You can download your PDF from the results page.",
+      );
+    }
+
+    if (session.status === "error") {
+      throw new Error(
+        "This session encountered an error during processing. Please start a new upload.",
+      );
+    }
+
+    // Only "paid" reaches here
     updateSession(sessionId, { status: "processing" });
 
     try {
@@ -212,12 +204,21 @@ export const processResume = createServerFn().handler(
 
 /**
  * Get a PDF as base64 for client-side download.
+ * ONLY returns the PDF when session.status === "completed".
  */
 export const getPdfBase64 = createServerFn().handler(
   async ({ data }: { data: { sessionId: string } }) => {
     const session = getSession(data.sessionId);
-    if (!session || !session.pdfPath) {
-      throw new Error("PDF not found.");
+    if (!session) {
+      throw new Error("Session not found. It may have expired.");
+    }
+    if (session.status !== "completed") {
+      throw new Error(
+        "Your resume is not ready for download yet. Please complete payment and processing first.",
+      );
+    }
+    if (!session.pdfPath) {
+      throw new Error("PDF not found. Please try re-processing your resume.");
     }
     const buffer = readFileSync(session.pdfPath);
     return {
@@ -229,6 +230,8 @@ export const getPdfBase64 = createServerFn().handler(
 
 /**
  * Get a session's current status (for polling).
+ * Returns optimizedText for completed sessions so the frontend can
+ * display results without calling processResume again.
  */
 export const getSessionStatus = createServerFn().handler(
   async ({ data }: { data: { sessionId: string } }) => {
@@ -242,6 +245,8 @@ export const getSessionStatus = createServerFn().handler(
       status: session.status,
       errorMessage: session.errorMessage,
       originalFileName: session.originalFileName,
+      optimizedText: session.optimizedText,
+      pdfReady: !!session.pdfPath,
     };
   },
 );
